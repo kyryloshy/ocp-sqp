@@ -10,7 +10,7 @@
 #include <iostream>
 
 
-class MPCNLP{
+class OCPSQP{
 public:
 
 size_t nstates = 0;
@@ -100,9 +100,9 @@ OSQPFloat radau_b[3] = {
 };
 
 
-	MPCNLP(size_t nstates, size_t ncontrols, size_t meshsize);
+	OCPSQP(size_t nstates, size_t ncontrols, size_t meshsize);
 
-	~MPCNLP();
+	~OCPSQP();
 
 	void nlp_init();
 

@@ -1,5 +1,5 @@
 
-#include "mpcnlp.hpp"
+#include "ocpsqp.hpp"
 
 //
 // Constant time block slide optimal control problem
@@ -61,7 +61,7 @@ void lagrange_cost_deriv2(OSQPFloat* d2, OSQPFloat* x, OSQPFloat* u){
 
 int main(){
 
-	MPCNLP mpc{2, 1, 20};
+	OCPSQP mpc{2, 1, 20};
 
 	mpc.state_l = {-5, -10};
 	mpc.state_u = {10, 10};

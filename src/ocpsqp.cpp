@@ -1,5 +1,5 @@
 
-#include "../include/mpcnlp.hpp"
+#include "ocpsqp.hpp"
 
 //
 // If x_k and u_k is the state and control at t_k,
@@ -10,6 +10,7 @@
 // If r_k,i is the integration residual error,
 // then the constraints vector is structured as:
 // [r_1,1 r_1,2 r_1,3 r_2,1 r_2,2 r_2,3 ...]
+//
 
 
 #define getstate(guess, pi, ri) ((guess) + (pi) * nstates * 3 + (ri) * nstates)
@@ -19,7 +20,7 @@
 #define controlindex(pi, ri) (offset_controls + (pi) * ncontrols)
 
 
-MPCNLP::MPCNLP(size_t nstates, size_t ncontrols, size_t meshsize)
+OCPSQP::OCPSQP(size_t nstates, size_t ncontrols, size_t meshsize)
 	 : nstates(nstates), ncontrols(ncontrols), meshsize(meshsize)
 {
 	n_var = meshsize * (nstates * 3 + ncontrols) + nstates; // Extra add for x_0
@@ -36,7 +37,7 @@ MPCNLP::MPCNLP(size_t nstates, size_t ncontrols, size_t meshsize)
 	}
 }
 
-MPCNLP::~MPCNLP(){
+OCPSQP::~OCPSQP(){
 	if(osqp_settings) OSQPSettings_free(osqp_settings);
 	
 	free(const_lookup);
@@ -71,7 +72,7 @@ MPCNLP::~MPCNLP(){
 }
 
 
-void MPCNLP::constraints_init(){
+void OCPSQP::constraints_init(){
 	m_const = meshsize * nstates * 3 + n_var;
 	const_eval = (OSQPFloat*)malloc(sizeof(OSQPFloat) * m_const);
 
@@ -205,7 +206,7 @@ void MPCNLP::constraints_init(){
 
 
 
-void MPCNLP::constraints_compute(){
+void OCPSQP::constraints_compute(){
 
 	size_t ci = 0;
 
@@ -260,7 +261,7 @@ void MPCNLP::constraints_compute(){
 }
 
 
-void MPCNLP::constraints_linear_compute(){
+void OCPSQP::constraints_linear_compute(){
 
 	size_t ci = 0;
 
@@ -334,7 +335,7 @@ void MPCNLP::constraints_linear_compute(){
 
 
 
-void MPCNLP::constraints_bounds_compute(){
+void OCPSQP::constraints_bounds_compute(){
 	for(size_t i = 0; i < (size_t)m_const; i++){
 		l_const[i] = nlp_l_const[i] - const_eval[i] - relax;
 		u_const[i] = nlp_u_const[i] - const_eval[i] + relax;
@@ -346,7 +347,7 @@ void MPCNLP::constraints_bounds_compute(){
 
 
 
-OSQPFloat MPCNLP::cost_compute(){
+OSQPFloat OCPSQP::cost_compute(){
 	OSQPFloat total = 0;
 
 	OSQPFloat radau_quad;
@@ -364,13 +365,13 @@ OSQPFloat MPCNLP::cost_compute(){
 
 
 
-void MPCNLP::cost_linear_init(){
+void OCPSQP::cost_linear_init(){
 	q_cost = (OSQPFloat*)malloc(sizeof(OSQPFloat) * n_var);
 	lg_d = (OSQPFloat*)malloc(sizeof(OSQPFloat) * meshsize * (nstates + ncontrols) * 3);
 }
 
 
-void MPCNLP::cost_linear_compute(){
+void OCPSQP::cost_linear_compute(){
 
 	for(size_t i = 0; i < (size_t)n_var; i++){
 		q_cost[i] = 0;
@@ -397,7 +398,7 @@ void MPCNLP::cost_linear_compute(){
 }
 
 
-void MPCNLP::cost_hessian_init(){
+void OCPSQP::cost_hessian_init(){
 
 	lg_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * meshsize * 3 * (nstates + ncontrols) * (nstates + ncontrols));
 
@@ -502,7 +503,7 @@ void MPCNLP::cost_hessian_init(){
 }
 
 
-void MPCNLP::cost_hessian_compute(){
+void OCPSQP::cost_hessian_compute(){
 
 	for(size_t i = 0; i < costhes_lookup_len; i++){
 		if(costhes_lookup[i] == (size_t)-1) continue;
@@ -551,15 +552,15 @@ void MPCNLP::cost_hessian_compute(){
 }
 
 
-void MPCNLP::osqp_settings_init(){
+void OCPSQP::osqp_settings_init(){
 	osqp_settings = OSQPSettings_new();
 }
 
-void MPCNLP::osqp_init(){
+void OCPSQP::osqp_init(){
 	osqp_exitflag = osqp_setup(&osqp_solver, P_hes, q_cost, A_const, l_const, u_const, m_const, n_var, osqp_settings);
 }
 
-void MPCNLP::osqp_update(){
+void OCPSQP::osqp_update(){
 	osqp_update_data_vec(osqp_solver, q_cost, l_const, u_const);
 	// for(size_t i = 0; i < A_const->nzmax; i++){
 	// 	std::cout << A_const->x[i] << std::endl;
@@ -567,12 +568,12 @@ void MPCNLP::osqp_update(){
 	osqp_update_data_mat(osqp_solver, P_hes->x, OSQP_NULL, P_hes->nzmax, A_const->x, OSQP_NULL, A_const->nzmax);
 }
 
-void MPCNLP::osqp_solve_curr(){
+void OCPSQP::osqp_solve_curr(){
 	osqp_exitflag = osqp_solve(osqp_solver);
 }
 
 
-void MPCNLP::nlp_init(){
+void OCPSQP::nlp_init(){
 	curr_guess = (OSQPFloat*)malloc(sizeof(OSQPFloat) * n_var);
 	for(size_t i = 0; i < (size_t)n_var; i++)
 		curr_guess[i] = 0.0;
@@ -587,14 +588,14 @@ void MPCNLP::nlp_init(){
 
 
 
-void MPCNLP::nlp_x0_set(OSQPFloat* x0){
+void OCPSQP::nlp_x0_set(OSQPFloat* x0){
 	for(size_t xi = 0; xi < nstates; xi++){
 		nlp_l_const[n_integration_const + xi] = x0[xi];
 		nlp_u_const[n_integration_const + xi] = x0[xi];
 	}
 }
 
-void MPCNLP::nlp_xf_set(OSQPFloat* xf){
+void OCPSQP::nlp_xf_set(OSQPFloat* xf){
 	for(size_t xi = 0; xi < nstates; xi++){
 		nlp_l_const[n_integration_const + stateindex(meshsize - 1, 3) + xi] = xf[xi];
 		nlp_u_const[n_integration_const + stateindex(meshsize - 1, 3) + xi] = xf[xi];
@@ -603,7 +604,7 @@ void MPCNLP::nlp_xf_set(OSQPFloat* xf){
 
 
 
-void MPCNLP::qp_iter_setup(){
+void OCPSQP::qp_iter_setup(){
 	cost_linear_compute();
 	cost_hessian_compute();
 
@@ -614,7 +615,7 @@ void MPCNLP::qp_iter_setup(){
 }
 
 
-void MPCNLP::mpc_qp_step(){
+void OCPSQP::mpc_qp_step(){
 	qp_iter_setup();
 
 	osqp_update();
@@ -628,14 +629,14 @@ void MPCNLP::mpc_qp_step(){
 }
 
 
-void MPCNLP::mpc_iter(OSQPFloat* x0){
+void OCPSQP::mpc_iter(OSQPFloat* x0){
 	nlp_x0_set(x0);
 	for(size_t sqp_i = 0; sqp_i < n_sqp; sqp_i++){
 		mpc_qp_step();
 	}
 }
 
-void MPCNLP::mpc_propagate_guess(){
+void OCPSQP::mpc_propagate_guess(){
 	for(size_t xi = 0; xi < nstates; xi++){
 		getstate(curr_guess, 0, 0)[xi] = getstate(curr_guess, 1, 0)[xi];
 	}
@@ -653,7 +654,7 @@ void MPCNLP::mpc_propagate_guess(){
 }
 
 
-OSQPFloat* MPCNLP::mpc_get_control(){
+OSQPFloat* OCPSQP::mpc_get_control(){
 	return getcontrol(curr_guess, 0, 0);
 }
 
