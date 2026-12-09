@@ -62,6 +62,9 @@ OCPSQP::~OCPSQP(){
 	free(lg_d);
 	free(lg_d2);
 
+	free(mayer_d);
+	free(mayer_d2);
+
 	free(dx);
 	free(dx2);
 	
@@ -360,6 +363,8 @@ OSQPFloat OCPSQP::cost_compute(){
 		total += radau_quad * delta_time;
 	}
 
+	total += mayer_cost(getstate(curr_guess, 0, 0), getcontrol(curr_guess, 0, 0), getstate(curr_guess, meshsize-1, 3), getcontrol(curr_guess, meshsize-1, 3));
+
 	return total;
 }
 
@@ -368,6 +373,7 @@ OSQPFloat OCPSQP::cost_compute(){
 void OCPSQP::cost_linear_init(){
 	q_cost = (OSQPFloat*)malloc(sizeof(OSQPFloat) * n_var);
 	lg_d = (OSQPFloat*)malloc(sizeof(OSQPFloat) * meshsize * (nstates + ncontrols) * 3);
+	mayer_d = (OSQPFloat*)malloc(sizeof(OSQPFloat) * (nstates + ncontrols) * 2);
 }
 
 
@@ -383,6 +389,7 @@ void OCPSQP::cost_linear_compute(){
 		}
 	}
 
+	mayer_cost_deriv(mayer_d, getstate(curr_guess, 0, 0), getcontrol(curr_guess, 0, 0), getstate(curr_guess, meshsize - 1, 3), getcontrol(curr_guess, meshsize-1, 3));
 
 	for(size_t pi = 0; pi < meshsize; pi++){
 		for(size_t ri = 1; ri <= 3; ri++){
@@ -394,13 +401,24 @@ void OCPSQP::cost_linear_compute(){
 				q_cost[controlindex(pi, ri) + ui] += delta_time * radau_b[ri - 1] * lg_d[off + nstates + ui];
 			}
 		}
-	}	
+	}
+
+	for(size_t xi = 0; xi < nstates; xi++){
+		q_cost[stateindex(0, 0) + xi] += mayer_d[xi];
+		q_cost[stateindex(meshsize-1, 3) + xi] += mayer_d[nstates + ncontrols + xi];
+	}
+	for(size_t ui = 0; ui < ncontrols; ui++){
+		q_cost[controlindex(0,0) + ui] += mayer_d[nstates + ui];
+		q_cost[controlindex(meshsize-1, 3) + ui] += mayer_d[nstates * 2 + ncontrols + ui];
+	}
 }
 
 
 void OCPSQP::cost_hessian_init(){
 
 	lg_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * meshsize * 3 * (nstates + ncontrols) * (nstates + ncontrols));
+
+	mayer_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * (nstates + ncontrols) * 2 * (nstates + ncontrols));
 
 	std::vector<std::pair<size_t, size_t>> indexes;
 
@@ -426,6 +444,48 @@ void OCPSQP::cost_hessian_init(){
 			
 		}
 	}
+
+	for(size_t xi = 0; xi < nstates; xi++){
+		// q_cost[stateindex(0, 0) + xi] += mayer_d[xi];
+		// q_cost[stateindex(meshsize-1, 3) + xi] += mayer_d[nstates + ncontrols + xi];
+
+		for(size_t xi2 = 0; xi2 < nstates; xi2++){
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, stateindex(0,0) + xi2));
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, stateindex(meshsize-1,3) + xi2));
+
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, stateindex(0,0) + xi2));
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, stateindex(meshsize-1,3) + xi2));
+		}
+
+		for(size_t ui2 = 0; ui2 < ncontrols; ui2++){
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, controlindex(0,0) + ui2));
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, controlindex(meshsize-1,3) + ui2));
+
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, controlindex(0,0) + ui2));
+			indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, controlindex(meshsize-1,3) + ui2));
+		}
+	}
+	for(size_t ui = 0; ui < ncontrols; ui++){
+		// q_cost[controlindex(0,0) + ui] += mayer_d[nstates + ui];
+		// q_cost[controlindex(meshsize-1, 3) + ui] += mayer_d[nstates * 2 + ncontrols + ui];
+		
+		for(size_t xi2 = 0; xi2 < nstates; xi2++){
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, stateindex(0,0) + xi2));
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, stateindex(meshsize-1,3) + xi2));
+
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, stateindex(0,0) + xi2));
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, stateindex(meshsize-1,3) + xi2));
+		}
+
+		for(size_t ui2 = 0; ui2 < ncontrols; ui2++){
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, controlindex(0,0) + ui2));
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, controlindex(meshsize-1,3) + ui2));
+
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, controlindex(0,0) + ui2));
+			indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, controlindex(meshsize-1,3) + ui2));
+		}
+	}
+	
 
 	size_t n = indexes.size();
 
@@ -518,6 +578,8 @@ void OCPSQP::cost_hessian_compute(){
 		}
 	}
 
+	mayer_cost_deriv2(mayer_d2, getstate(curr_guess, 0,0), getcontrol(curr_guess,0,0), getstate(curr_guess, meshsize-1,3), getcontrol(curr_guess,meshsize-1,3));
+
 
 	size_t nnz_i = 0;
 
@@ -545,10 +607,96 @@ void OCPSQP::cost_hessian_compute(){
 					P_hes->x[costhes_lookup[nnz_i]] += delta_time * radau_b[ri-1] * lg_d2[lg_off + (nstates + ui2) * nv + nstates + ui];
 				}
 			}
-			
 		}
 	}
-	
+
+
+	// Mayer Row size
+	size_t mr = (nstates + ncontrols) * 2;
+
+	size_t x0_o = 0;
+	size_t u0_o = mr * nstates;
+	size_t xf_o = u0_o + mr * ncontrols;
+	size_t uf_o = xf_o + mr * nstates;
+
+	size_t m_x0 = 0;
+	size_t m_u0 = nstates;
+	size_t m_xf = nstates + ncontrols;
+	size_t m_uf = nstates * 2 + ncontrols;
+
+	for(size_t xi = 0; xi < nstates; xi++){
+		// q_cost[stateindex(0, 0) + xi] += mayer_d[xi];
+		// q_cost[stateindex(meshsize-1, 3) + xi] += mayer_d[nstates + ncontrols + xi];
+
+		for(size_t xi2 = 0; xi2 < nstates; xi2++){
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, stateindex(0,0) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[x0_o + mr * xi2 + m_x0 + xi];
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, stateindex(meshsize-1,3) + xi2));
+
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[xf_o + mr * xi2 + m_x0 + xi];
+
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, stateindex(0,0) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[x0_o + mr * xi2 + m_xf + xi];
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, stateindex(meshsize-1,3) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[xf_o + mr * xi2 + m_xf + xi];
+		}
+
+		for(size_t ui2 = 0; ui2 < ncontrols; ui2++){
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, controlindex(0,0) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[u0_o + mr * ui2 + m_x0 + xi];
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(0,0) + xi, controlindex(meshsize-1,3) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[uf_o + mr * ui2 + m_x0 + xi];
+
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, controlindex(0,0) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[u0_o + mr * ui2 + m_xf + xi];
+			// indexes.push_back(std::pair<size_t, size_t>(stateindex(meshsize-1,3) + xi, controlindex(meshsize-1,3) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[uf_o + mr * ui2 + m_xf + xi];
+		}
+	}
+	for(size_t ui = 0; ui < ncontrols; ui++){
+		// q_cost[controlindex(0,0) + ui] += mayer_d[nstates + ui];
+		// q_cost[controlindex(meshsize-1, 3) + ui] += mayer_d[nstates * 2 + ncontrols + ui];
+		
+		for(size_t xi2 = 0; xi2 < nstates; xi2++){
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + xi, stateindex(0,0) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[x0_o + mr * xi2 + m_u0 + ui];
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + xi, stateindex(meshsize-1,3) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[xf_o + mr * xi2 + m_u0 + ui];
+
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, stateindex(0,0) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[x0_o + mr * xi2 + m_uf + ui];
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, stateindex(meshsize-1,3) + xi2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[xf_o + mr * xi2 + m_uf + ui];
+		}
+
+		for(size_t ui2 = 0; ui2 < ncontrols; ui2++){
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, controlindex(0,0) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[u0_o + mr * ui2 + m_u0 + ui];
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(0,0) + ui, controlindex(meshsize-1,3) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[uf_o + mr * ui2 + m_u0 + ui];
+
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, controlindex(0,0) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[u0_o + mr * ui2 + m_uf + ui];
+			// indexes.push_back(std::pair<size_t, size_t>(controlindex(meshsize-1,3) + ui, controlindex(meshsize-1,3) + ui2));
+			if(costhes_lookup[nnz_i++] != (size_t)-1)
+			P_hes->x[costhes_lookup[nnz_i]] += mayer_d2[uf_o + mr * ui2 + m_uf + ui];
+		}
+	}
 }
 
 

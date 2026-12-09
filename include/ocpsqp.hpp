@@ -65,6 +65,20 @@ OSQPFloat* curr_guess = NULL;
 OSQPFloat* lg_d = NULL; // Lagrangian derivatives vector (pre-allocated once)
 OSQPFloat* lg_d2 = NULL; // Lagrangian second derivatives matrix (pre-allocated once)
 
+//
+// mayer_d format:
+//  [df/dx0 df/du0 df/dxf df/duf]
+//
+OSQPFloat* mayer_d = NULL; // Mayer derivatives vector (pre-allocated once)
+
+//
+// mayer_d2 format:
+//  d/dx0 [df/dx0 df/du0 df/dxf df/duf]
+//  d/du0 [df/dx0 df/du0 df/dxf df/duf]
+//  ...
+//
+OSQPFloat* mayer_d2 = NULL; // Mayer second derivatives list (pre-allocated once)
+
 OSQPFloat* dx = NULL; // Dynamics vector (pre-allocated)
 OSQPFloat* dx2 = NULL; // Dynamics derivatives matrix (pre-allocated)
 
@@ -150,11 +164,13 @@ void dynamics2(OSQPFloat* dx2, OSQPFloat* x, OSQPFloat* u);
 
 
 OSQPFloat lagrange_cost(OSQPFloat* x, OSQPFloat* u);
+OSQPFloat mayer_cost(OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf);
 
 void lagrange_cost_deriv(OSQPFloat* deriv, OSQPFloat* x, OSQPFloat* u);
 void lagrange_cost_deriv2(OSQPFloat* deriv, OSQPFloat* x, OSQPFloat* u);
 
-
+void mayer_cost_deriv(OSQPFloat* deriv, OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf);
+void mayer_cost_deriv2(OSQPFloat* deriv, OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf);
 
 
 #endif

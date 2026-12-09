@@ -58,6 +58,20 @@ void lagrange_cost_deriv2(OSQPFloat* d2, OSQPFloat* x, OSQPFloat* u){
 	d2[8] = 2;
 }
 
+OSQPFloat mayer_cost(OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf){
+	return 0;
+}
+
+
+void mayer_cost_deriv(OSQPFloat* d, OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf){
+	
+}
+
+void mayer_cost_deriv2(OSQPFloat* d2, OSQPFloat* x0, OSQPFloat* u0, OSQPFloat* xf, OSQPFloat* uf){
+	
+}
+
+
 
 int main(){
 
