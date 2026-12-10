@@ -418,7 +418,7 @@ void OCPSQP::cost_hessian_init(){
 
 	lg_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * meshsize * 3 * (nstates + ncontrols) * (nstates + ncontrols));
 
-	mayer_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * (nstates + ncontrols) * 2 * (nstates + ncontrols));
+	mayer_d2 = (OSQPFloat*)malloc(sizeof(OSQPFloat) * (nstates + ncontrols) * 2 * (nstates + ncontrols) * 2);
 
 	std::vector<std::pair<size_t, size_t>> indexes;
 
